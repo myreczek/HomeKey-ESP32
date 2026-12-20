@@ -30,6 +30,18 @@ MqttManager::MqttManager(const ConfigManager& configManager)
       device_name(configManager.getConfig<espConfig::misc_config_t>().deviceName),
       m_sslConfigured(false)
 {
+    // Subscribed here rather than in begin(): the reader initializes before
+    // the MQTT client starts, and that first status must not be lost.
+    m_nfc_status = AppEventLoop::subscribe(NFC_EVENT, NFC_STATUS_CHANGED, [this](const uint8_t* data, size_t size){
+      if(size == 0 || data == nullptr) return;
+      std::span<const uint8_t> payload(data, size);
+      std::error_code ec;
+      EventNfcStatus s = alpaca::deserialize<EventNfcStatus>(payload, ec);
+      if(ec) { ESP_LOGE(TAG, "Failed to deserialize NFC status event: %s", ec.message().c_str()); return; }
+      const NfcState state = s.connected ? NfcState::CONNECTED : NfcState::DISCONNECTED;
+      // Failed reconnect attempts repeat the same state every few seconds.
+      if(m_nfcState.exchange(state) != state && m_isConnected) publishNfcState();
+    });
 }
 
 /**
@@ -124,6 +136,7 @@ bool MqttManager::begin(std::string deviceID) {
       }
     });
     this->deviceID = deviceID;
+    m_nfcStateTopic = m_mqttConfig.mqttClientId + "/" MQTT_NFC_STATE_TOPIC;
 
     esp_mqtt_client_config_t mqtt_cfg = {};
     mqtt_cfg.broker.address.hostname = m_mqttConfig.mqttBroker.c_str();
@@ -153,7 +166,7 @@ bool MqttManager::begin(std::string deviceID) {
     mqtt_cfg.session.last_will.retain = true;
     mqtt_cfg.session.last_will.qos = 1;
     mqtt_cfg.buffer.size = 512;
-    mqtt_cfg.outbox.limit = 2048;
+    mqtt_cfg.outbox.limit = 4096;
 
     m_client = esp_mqtt_client_init(&mqtt_cfg);
     if (!m_client) {
@@ -331,6 +344,7 @@ void MqttManager::onConnected() {
     m_isConnected = true;
 
     publish(m_mqttConfig.lwtTopic, "online", 1, true);
+    publishNfcState();
 
     int ret;
     ret = esp_mqtt_client_subscribe(m_client, m_mqttConfig.lockStateCmd.c_str(), 0);
@@ -598,6 +612,16 @@ void MqttManager::publishHassDiscovery() {
         p.addString("value_template", "{{ value_json.endpointId }}");
     });
 
+    // Publish NFC reader connectivity config
+    publishConfig("NFC Reader", "binary_sensor/" + m_mqttConfig.mqttClientId + "/nfc_reader/config", [&](JsonBuilder& p) {
+        p.addString("state_topic", m_nfcStateTopic.c_str());
+        p.addString("payload_on", "connected");
+        p.addString("payload_off", "disconnected");
+        p.addString("device_class", "connectivity");
+        p.addString("entity_category", "diagnostic");
+        p.addString("availability_topic", m_mqttConfig.lwtTopic.c_str());
+    });
+
     // Publish NFC Tag config (conditional)
     if (!m_mqttConfig.nfcTagNoPublish) {
         publishConfig("NFC Tag", "tag/" + m_mqttConfig.mqttClientId + "/rfid/config", [&](JsonBuilder& p) {
@@ -607,6 +631,15 @@ void MqttManager::publishHassDiscovery() {
     }
 
     ESP_LOGI(TAG, "HASS discovery messages published.");
+}
+
+/**
+ * @brief Publish the last known NFC reader state as a retained message.
+ */
+void MqttManager::publishNfcState() {
+    const NfcState state = m_nfcState.load();
+    if (state == NfcState::UNKNOWN) return;
+    publish(m_nfcStateTopic, state == NfcState::CONNECTED ? "connected" : "disconnected", 1, true);
 }
 
 // --- SSL/TLS Configuration Methods ---

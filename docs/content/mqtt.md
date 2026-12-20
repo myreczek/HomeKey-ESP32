@@ -35,6 +35,7 @@ Your HomeKey-ESP32 communicates its status and listens for commands on these cor
 | `<CLIENT_ID>/homekit/set_target_state` | **Subscribes** to this topic to set the target state of the lock. | To unlock: `0` To lock: `1` |
 | `<CLIENT_ID>/homekit/set_battery_lvl` | **Subscribes** to this topic to set the battery level to be shown in HomeKit. This is used if "Proxy Battery Enabled" is active in the WebUI. | `85` (for 85% battery) |
 | `<CLIENT_ID>/alt_action` | **Publishes** the status of the Alternate Action. | `1` (sent when the alternate action is triggered) |
+| `<CLIENT_ID>/homekey/nfc_state` | **Publishes** whether the NFC reader responds (retained). | `connected`, `disconnected` |
 
 > [!NOTE]
 > You will notice all topics set by default are prefixed by the client id, this was done so the topics are nicely organized under a unique identifier, however, you can set the topics to whatever you wish from the [WebUI](../configuration#321-core-topics)

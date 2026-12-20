@@ -221,11 +221,25 @@ bool NfcManager::initializeReader() {
     if (!m_reader->init()) {
     		err:
         ESP_LOGE(TAG, "Reader initialization failed.");
+        publishReaderStatus(false);
         return false;
     }
 		if (!m_reader->beginDiscovery()){goto err;}
     ESP_LOGI(TAG, "Reader initialized. Waiting for tags...");
+    publishReaderStatus(true);
     return true;
+}
+
+/**
+ * @brief Publish an NFC_STATUS_CHANGED event with the reader's connection state.
+ */
+void NfcManager::publishReaderStatus(bool connected) {
+    EventNfcStatus s{.connected = connected,
+                     .firmwareVersionMajor = getFirmwareVersionMajor(),
+                     .firmwareVersionMinor = getFirmwareVersionMinor()};
+    std::vector<uint8_t> d;
+    alpaca::serialize(s, d);
+    AppEventLoop::publish(NFC_EVENT, NFC_STATUS_CHANGED, d.data(), d.size());
 }
 
 /**
@@ -307,6 +321,7 @@ void NfcManager::pollingTask() {
         }
         if (!m_reader->healthCheck()) {
 					ESP_LOGE(TAG, "NFC reader is unresponsive. Attempting to reconnect...");
+					publishReaderStatus(false);
 					while (true) {
 						if (initializeReader()) {
 							ESP_LOGI(TAG, "Reader reconnected successfully.");

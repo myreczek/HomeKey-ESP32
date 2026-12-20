@@ -2,6 +2,7 @@
 #include "app_event_loop.hpp"
 #include "eventStructs.hpp"
 #include "mqtt_client.h"
+#include <atomic>
 #include <string>
 #include <vector>
 
@@ -97,6 +98,7 @@ private:
     // --- Publishing Logic ---
     void publish(const std::string& topic, const std::string& payload, int qos = 0, bool retain = false);
     void publishHassDiscovery();
+    void publishNfcState();
     void publishMqttStatus(bool connected, MqttErrorCode errorCode, const std::string& errorMessage = "");
 
     // --- SSL/TLS Configuration ---
@@ -118,6 +120,12 @@ private:
     AppEventLoop::SubscriptionHandle m_lock_state_changed;
     AppEventLoop::SubscriptionHandle m_alt_action;
     AppEventLoop::SubscriptionHandle m_nfc_event;
+    AppEventLoop::SubscriptionHandle m_nfc_status;
+
+    // Last reported NFC reader state, republished on every (re)connect
+    enum class NfcState : uint8_t { UNKNOWN, CONNECTED, DISCONNECTED };
+    std::atomic<NfcState> m_nfcState{NfcState::UNKNOWN};
+    std::string m_nfcStateTopic;
 
     // Status tracking (replaces event-based status publishing)
     MqttErrorCode m_lastErrorCode = MqttErrorCode::NONE;

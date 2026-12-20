@@ -27,6 +27,7 @@
 
 // MQTT Topics
 #define MQTT_LWT_TOPIC "status"
+#define MQTT_NFC_STATE_TOPIC "homekey/nfc_state" // NFC reader connectivity: connected / disconnected
 #define MQTT_CUSTOM_STATE_TOPIC "homekit/custom_state" // MQTT Topic for publishing custom lock state
 #define MQTT_CUSTOM_STATE_CTRL_TOPIC "homekit/set_custom_state" // MQTT Control Topic with custom lock state
 #define MQTT_AUTH_TOPIC "homekey/auth" // MQTT Topic for publishing HomeKey authentication data or RFID UID
