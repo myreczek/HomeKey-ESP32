@@ -58,6 +58,7 @@ private:
 
     // --- Core NFC Logic ---
     bool initializeReader();
+    void publishReaderStatus(bool connected);
     void handleTagPresence(const std::vector<uint8_t>& uid, const std::array<uint8_t,2>& atqa, const uint8_t& sak);
     void handleHomeKeyAuth(const std::vector<uint8_t>& select_response);
     void handleGenericTag(const std::vector<uint8_t>& uid, const std::array<uint8_t,2>& atqa, const uint8_t& sak);
